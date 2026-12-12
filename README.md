@@ -128,15 +128,31 @@ Setup, opening video and Talk never operate the lock.
 
 ## Open when the doorbell rings
 
-In Kiosk Satellite, open the **Open Protect doorbell** action options. Enable
-**Show in kiosk drawer** and/or **Expose to Home Assistant**, then Save. These
-are host-owned choices and are not enabled by the plugin. Home Assistant exposure
-requires Kiosk Satellite's ESPHome/native entities support.
+The plugin can react to real doorbell presses itself by subscribing to the
+Protect Integration API's event stream. Turn on **Detect doorbell presses**
+under **Doorbell ring**. The listener keeps a WebSocket open to Protect whenever
+the plugin is enabled, reconnecting automatically after network interruptions.
 
-In Home Assistant, create an automation for the real doorbell press event and
-call `button.press` on that satellite's exposed plugin Open button. Use the
-actual entities from your installation. Add the satellite's supported screen-on
-action if needed. The plugin does not create automations or change dashboards.
+- **On press** controls whether the plugin plays a chime, opens the viewer, does
+  both, or does nothing. Doing nothing is still useful because every press fires
+  the Home Assistant `doorbell_ring` binary sensor the plugin publishes while
+  detection is on.
+- **Chime** chooses between three bundled chimes (Ding dong, Classic,
+  Chime) or **Custom**. The custom option expects an absolute path on the device
+  to a WAV/MP3/OGG file Kiosk Satellite can read, for example
+  `/sdcard/Download/my-chime.wav`.
+- **Chime volume** is independent of system volume; zero silences the chime
+  without disabling detection or the HA sensor.
+- **Ignore repeat rings** debounces rapid presses so a held button only fires
+  once per window.
+
+The plugin requests no new Protect permissions — the integration key that reads
+cameras and streams also receives events.
+
+You can keep using Kiosk Satellite's host-level **Show in kiosk drawer** and
+**Expose to Home Assistant** choices on the **Open Protect doorbell** action for
+custom automations driven by other triggers. Those options are host-owned and
+are not changed by the plugin.
 
 ## Security and limitations
 

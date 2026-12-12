@@ -82,7 +82,37 @@ assert 'Off' in next(s for s in manifest['settings'] if s['key'] == 'autoClose')
 for key in ('cameraId', 'quality'):
     setting = next(s for s in manifest['settings'] if s['key'] == key)
     assert setting['type'] == 'string' and setting['choices'] == 'plugin'
-assert [b['id'] for b in manifest['buttons']] == ['validateConnection']
+# Ring detection: dependent settings must cascade from ringDetect which gates everything else.
+assert fields['ringDetect']['visibleWhen'] == {'key': 'connectionState', 'equals': 'validated'}
+for key in ('ringAction', 'ringSound', 'ringVolume', 'ringCooldown', 'ringRepeat'):
+    assert fields[key]['visibleWhen'] == {'key': 'ringDetect', 'equals': 'On'}
+assert fields['ringRepeat']['default'] == 'Once'
+assert 'For 30 seconds' in fields['ringRepeat']['options'] and 'For 2 minutes' in fields['ringRepeat']['options']
+assert fields['ringCustomPath']['visibleWhen'] == {'key': 'ringSound', 'equals': 'Custom'}
+assert fields['ringDetect']['default'] == 'Off', 'Ring detection stays off until explicitly enabled'
+assert fields['ringDetect']['options'] == ['Off', 'On']
+assert 'Custom' in fields['ringSound']['options']
+for name in ('dingdingdingding', 'dingdong2', 'dingdong3', 'dingdong4', 'dingdongfast', 'doorbell', 'modern_dingdong', 'riiing'):
+    mp3 = ROOT / 'assets' / 'sounds' / f'{name}.mp3'
+    assert mp3.exists(), f'Bundled chime missing: {name}.mp3'
+    head = mp3.read_bytes()[:3]
+    # MP3 files start with ID3 tag or an MPEG frame sync (0xFFE/0xFFF).
+    assert head[:3] == b'ID3' or (head[0] == 0xFF and (head[1] & 0xE0) == 0xE0), f'{name}.mp3 is not a valid MP3'
+assert fields['ringSound']['default'] == 'Dingdong 2'
+for label in ('Ding ding ding ding', 'Dingdong 2', 'Doorbell', 'Modern dingdong', 'Rrring'):
+    assert label in fields['ringSound']['options'], label
+# Legacy labels from 1.2.0 remain selectable so the manifest validator accepts stored upgrade values.
+for legacy in ('Ding dong', 'Classic', 'Chime'):
+    assert legacy in fields['ringSound']['options'], f'Legacy option missing: {legacy}'
+# Multi-kiosk sync: port + token both cascade from ringSync.
+assert fields['ringSync']['visibleWhen'] == {'key': 'ringDetect', 'equals': 'On'}
+assert fields['ringSync']['default'] == 'Off' and fields['ringSync']['options'] == ['Off', 'On']
+assert fields['ringSyncPort']['visibleWhen'] == {'key': 'ringSync', 'equals': 'On'}
+assert fields['ringSyncPort']['default'] == 56789
+assert fields['ringSyncPort']['min'] == 1024 and fields['ringSyncPort']['max'] == 65535
+assert fields['ringSyncToken']['visibleWhen'] == {'key': 'ringSync', 'equals': 'On'}
+assert fields['ringSyncToken']['default'] == ''
+assert [b['id'] for b in manifest['buttons']] == ['validateConnection', 'previewChime']
 assert 'removeCallbacks(idleCheck)' in viewer_source and 'talkState.active() || talkState.stopping()' in viewer_source
 assert 'IdleTimeout' in viewer_source and 'Auto-close after inactivity' in setup_source
 remote_source = (ROOT / 'src/net/protectsatellite/RemoteSetupAdapter.java').read_text()
@@ -129,6 +159,6 @@ platform = sdk_root / 'platforms/android-35/android.jar'
 assert platform.exists(), 'Tests require Android platform 35 for compile-time SDK types'
 # Android types only satisfy linkage: no Android view/media APIs execute in these JVM tests.
 sources = [str(p) for folder in ('sdk/src', 'src', 'tests') for p in sorted((ROOT / folder).rglob('*.java'))]
-run(tool('javac'), '--release', '17', '-cp', os.pathsep.join((str(jar), str(platform))), '-d', str(classes), *sources)
+run(tool('javac'), '--release', '17', '-encoding', 'UTF-8', '-cp', os.pathsep.join((str(jar), str(platform))), '-d', str(classes), *sources)
 run(tool('java'), '-cp', os.pathsep.join((str(classes), str(jar), str(platform))), 'net.protectsatellite.CoreTest', str(store), str(video_store))
 print('PASS: manifest defaults, numeric ranges/steps and secret defaults')

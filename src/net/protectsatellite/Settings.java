@@ -7,9 +7,10 @@ import java.util.Map;
 final class Settings {
     final URI console;
     final String apiKey, certificatePin, cameraId, cameraAddress, quality, sizing, viewport, controls, lockEntity, autoClose;
+    final String ringAction, ringSound, ringCustomPath, ringRepeat, ringSyncToken;
     final float horizontal, vertical;
-    final int controlSize, talkLimit, autoCloseSeconds;
-    final boolean startMuted, muteWhileTalking, talkEnabled;
+    final int controlSize, talkLimit, autoCloseSeconds, ringVolume, ringCooldown, ringRepeatCount, ringRepeatSeconds, ringSyncPort;
+    final boolean startMuted, muteWhileTalking, talkEnabled, ringDetect, ringSyncEnabled;
 
     Settings(Map<String, Object> m) {
         try {
@@ -56,7 +57,40 @@ final class Settings {
         startMuted = flag(m, "startMuted", true);
         muteWhileTalking = flag(m, "muteWhileTalking", true);
         talkEnabled = flag(m, "talkEnabled", false);
+        // Represented as an Off/On select so the host's visibleWhen string comparison works on every KS release.
+        ringDetect = "On".equals(choice(m, "ringDetect", "Off", "Off", "On"));
+        ringAction = choice(m, "ringAction", "Play chime", "Nothing", "Play chime", "Open viewer", "Play chime and open viewer");
+        ringSound = choice(m, "ringSound", "Dingdong 2",
+            "Ding ding ding ding", "Dingdong 2", "Dingdong 3", "Dingdong 4", "Dingdong fast",
+            "Doorbell", "Modern dingdong", "Rrring", "Custom",
+            // Legacy labels from 1.1.x/1.2.0 accepted so upgrades don't fail validation.
+            "Ding dong", "Classic", "Chime");
+        ringCustomPath = text(m, "ringCustomPath").trim();
+        // Absolute path on the device, no shell metacharacters. The file must be readable by Kiosk Satellite.
+        if (!ringCustomPath.isEmpty() && (ringCustomPath.length() > 1024 || !ringCustomPath.matches("/[A-Za-z0-9/._-]+")))
+            throw new IllegalArgumentException("Custom chime path must be an absolute file path without special characters");
+        ringVolume = number(m, "ringVolume", 70, 0, 100);
+        ringCooldown = number(m, "ringCooldown", 5, 1, 60);
+        ringRepeat = choice(m, "ringRepeat", "Once", "Once", "2 times", "3 times", "5 times", "10 times", "For 30 seconds", "For 1 minute", "For 2 minutes");
+        switch (ringRepeat) {
+            case "Once": ringRepeatCount = 1; ringRepeatSeconds = 0; break;
+            case "2 times": ringRepeatCount = 2; ringRepeatSeconds = 0; break;
+            case "3 times": ringRepeatCount = 3; ringRepeatSeconds = 0; break;
+            case "5 times": ringRepeatCount = 5; ringRepeatSeconds = 0; break;
+            case "10 times": ringRepeatCount = 10; ringRepeatSeconds = 0; break;
+            case "For 30 seconds": ringRepeatCount = 0; ringRepeatSeconds = 30; break;
+            case "For 1 minute": ringRepeatCount = 0; ringRepeatSeconds = 60; break;
+            case "For 2 minutes": ringRepeatCount = 0; ringRepeatSeconds = 120; break;
+            default: ringRepeatCount = 1; ringRepeatSeconds = 0;
+        }
+        ringSyncEnabled = "On".equals(choice(m, "ringSync", "Off", "Off", "On"));
+        ringSyncPort = number(m, "ringSyncPort", 56789, 1024, 65535);
+        ringSyncToken = text(m, "ringSyncToken").trim();
+        if (ringSyncToken.length() > 64 || (!ringSyncToken.isEmpty() && !ringSyncToken.matches("[A-Za-z0-9_.-]+")))
+            throw new IllegalArgumentException("Sync token may contain only letters, digits, underscore, dot, dash (max 64)");
     }
+    boolean ringOpensViewer() { return "Open viewer".equals(ringAction) || "Play chime and open viewer".equals(ringAction); }
+    boolean ringPlaysChime() { return "Play chime".equals(ringAction) || "Play chime and open viewer".equals(ringAction); }
     void requireConnection() {
         if (console.getHost().endsWith(".invalid") || apiKey.isEmpty())
             throw new IllegalArgumentException("Set the console hostname and API key in plugin settings");

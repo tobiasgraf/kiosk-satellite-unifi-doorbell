@@ -16,8 +16,10 @@ final class SetupView extends FrameLayout implements Application.ActivityLifecyc
     private final Runnable closeAction;
     private final Runnable savedAction;
     private final Runnable backgroundAction;
+    private final Runnable previewAction;
     private final HaLocks locks;
     private final Map<String, Object> preferences = new HashMap<>();
+    Map<String, Object> currentPreferences() { return new HashMap<>(preferences); }
     private final List<CheckBox> checks = new ArrayList<>();
     private final List<Spinner> selectors = new ArrayList<>();
     private KsTheme theme;
@@ -37,8 +39,8 @@ final class SetupView extends FrameLayout implements Application.ActivityLifecyc
     private boolean updatingStreams;
     private boolean disposed;
     private boolean gatingShown;
-    SetupView(Context context, KsTheme theme, Map<String, Object> values, String reason, SetupController.Save apply, Runnable closeAction, Runnable savedAction, Runnable backgroundAction, HaLocks locks) {
-        super(context); this.theme = theme; this.closeAction = closeAction; this.savedAction = savedAction; this.backgroundAction = backgroundAction; this.locks = locks;
+    SetupView(Context context, KsTheme theme, Map<String, Object> values, String reason, SetupController.Save apply, Runnable closeAction, Runnable savedAction, Runnable backgroundAction, Runnable previewAction, HaLocks locks) {
+        super(context); this.theme = theme; this.closeAction = closeAction; this.savedAction = savedAction; this.backgroundAction = backgroundAction; this.previewAction = previewAction; this.locks = locks;
         Settings initial = new Settings(values);
         setBackgroundColor(theme.color("surface")); setClickable(true);
         ScrollView scroll = new ScrollView(context); addView(scroll, new LayoutParams(-1, -1));
@@ -78,6 +80,36 @@ final class SetupView extends FrameLayout implements Application.ActivityLifecyc
         flag(audio, "Enable two-way audio", "talkEnabled", initial.talkEnabled);
         slider(audio, "Microphone auto-off (seconds)", "talkLimit", initial.talkLimit, 5, 60, 5);
         audio.addView(text("Other apps may lower their audio while listening or talking. Kiosk Satellite's built-in music is unaffected.", 14));
+        LinearLayout ring = section(content, "Doorbell ring", initial.ringDetect);
+        ring.addView(text("Listens for presses through Protect's event stream whenever the plugin is enabled. Also exposes a doorbell_ring binary sensor to Home Assistant.", 14));
+        preference(ring, "Detect doorbell presses", "ringDetect", initial.ringDetect ? "On" : "Off", "Off", "On");
+        preference(ring, "On press", "ringAction", initial.ringAction, "Nothing", "Play chime", "Open viewer", "Play chime and open viewer");
+        preference(ring, "Chime", "ringSound", initial.ringSound,
+            "Ding ding ding ding", "Dingdong 2", "Dingdong 3", "Dingdong 4", "Dingdong fast",
+            "Doorbell", "Modern dingdong", "Rrring", "Custom");
+        Button previewChime = button("Preview chime"); ring.addView(previewChime);
+        previewChime.setOnClickListener(v -> previewAction.run());
+        EditText ringPath = field(ring, "Custom chime file path (absolute, e.g. /sdcard/Download/chime.wav)", false);
+        ringPath.setText(initial.ringCustomPath); preferences.put("ringCustomPath", initial.ringCustomPath);
+        ringPath.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int st, int c, int a) {}
+            public void onTextChanged(CharSequence s, int st, int b, int c) { preferences.put("ringCustomPath", s.toString().trim()); }
+            public void afterTextChanged(Editable s) {}
+        });
+        slider(ring, "Chime volume", "ringVolume", initial.ringVolume, 0, 100, 5);
+        slider(ring, "Ignore repeat rings (seconds)", "ringCooldown", initial.ringCooldown, 1, 60, 1);
+        preference(ring, "Chime repeat", "ringRepeat", initial.ringRepeat, "Once", "2 times", "3 times", "5 times", "10 times", "For 30 seconds", "For 1 minute", "For 2 minutes");
+        ring.addView(text("Timed repeats stop when you press Close in the viewer.", 14));
+        preference(ring, "Multi-kiosk sync", "ringSync", initial.ringSyncEnabled ? "On" : "Off", "Off", "On");
+        ring.addView(text("When On, the first kiosk to open or close the viewer silences the chime on the others. Every kiosk must share the same port and token on the same LAN.", 14));
+        slider(ring, "Sync port", "ringSyncPort", initial.ringSyncPort, 1024, 65535, 1);
+        EditText syncToken = field(ring, "Sync token (optional, blank = any packet accepted)", false);
+        syncToken.setText(initial.ringSyncToken); preferences.put("ringSyncToken", initial.ringSyncToken);
+        syncToken.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int st, int c, int a) {}
+            public void onTextChanged(CharSequence s, int st, int b, int c) { preferences.put("ringSyncToken", s.toString().trim()); }
+            public void afterTextChanged(Editable s) {}
+        });
         LinearLayout door = section(content, "Door lock (optional)", !initial.lockEntity.isEmpty());
         door.addView(text("Green: locked. Red: unlocked. Tap toggles lock/unlock without confirmation. Unknown/unavailable is hidden. Uses this kiosk's HA connection.", 14));
         Spinner lockPicker = new Spinner(context); door.addView(lockPicker); selectors.add(lockPicker);
